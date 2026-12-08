@@ -1,0 +1,8 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'VyshBuild.Gateway' Or '$(MSBuildProjectName)' == 'VyshBuild.StoringService' Or '$(MSBuildProjectName)' == 'VyshBuild.AnalysisService'">
+    <Compile Include="$(MSBuildThisFileDirectory)src/Shared/Api/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'VyshBuild.StoringService' Or '$(MSBuildProjectName)' == 'VyshBuild.AnalysisService'">
+    <Compile Include="$(MSBuildThisFileDirectory)src/Shared/Database/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

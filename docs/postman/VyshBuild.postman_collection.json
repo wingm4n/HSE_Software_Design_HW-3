@@ -1,0 +1,141 @@
+{
+  "info": {
+    "name": "ВышBuild · HW-3",
+    "description": "Run Gateway with Docker Compose. For each upload, reselect the named ZIP from samples/ if Postman does not resolve relative file paths. Run green before lookups, and run the fault scenarios only after following their docker compose instructions.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "baseUrl", "value": "http://localhost:8080"},
+    {"key": "storeUrl", "value": "http://localhost:8081"},
+    {"key": "analysisUrl", "value": "http://localhost:8082"},
+    {"key": "assignmentId", "value": "hw3"},
+    {"key": "submissionId", "value": ""},
+    {"key": "reportId", "value": ""},
+    {"key": "recoveryId", "value": ""}
+  ],
+  "item": [
+    {
+      "name": "01 · Submit",
+      "item": [
+        {
+          "name": "Green · C# project",
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/api/v1/submissions",
+            "description": "First attempt for Ada. Choose samples/green_csharp.zip in the file row if needed. Expect HTTP 201, a Location header and a green build.",
+            "body": {"mode": "formdata", "formdata": [
+              {"key": "studentName", "value": "Ada Lovelace", "type": "text"},
+              {"key": "assignmentId", "value": "{{assignmentId}}", "type": "text"},
+              {"key": "file", "type": "file", "src": "samples/green_csharp.zip"}
+            ]}
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('201 Created with Location', () => { pm.response.to.have.status(201); pm.expect(pm.response.headers.has('Location')).to.eql(true); });",
+            "if (pm.response.code === 201) {",
+            "  const result = pm.response.json();",
+            "  pm.test('Green C# build', () => { pm.expect(result.buildReport.isSuccess).to.eql(true); pm.expect(result.buildReport.detectedLanguage).to.eql('CSharp'); });",
+            "  pm.collectionVariables.set('submissionId', result.submission.id);",
+            "  pm.collectionVariables.set('reportId', result.buildReport.id);",
+            "}"
+          ]}}]
+        },
+        {
+          "name": "Red · README-only attempt by Ada",
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/api/v1/submissions",
+            "description": "Choose samples/readme_only.zip. Submit after the green attempt to compare latest and best.",
+            "body": {"mode": "formdata", "formdata": [
+              {"key": "studentName", "value": "Ada Lovelace", "type": "text"},
+              {"key": "assignmentId", "value": "{{assignmentId}}", "type": "text"},
+              {"key": "file", "type": "file", "src": "samples/readme_only.zip"}
+            ]}
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('201 with README-only failure', () => { pm.response.to.have.status(201); const report = pm.response.json().buildReport; pm.expect(report.isSuccess).to.eql(false); pm.expect(report.summary).to.include('documentation/README'); });"
+          ]}}]
+        },
+        {
+          "name": "Red · 0-byte artifact",
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/api/v1/submissions",
+            "description": "Choose samples/empty.zip (intentionally a zero-byte file, not a ZIP with an empty directory).",
+            "body": {"mode": "formdata", "formdata": [
+              {"key": "studentName", "value": "Grace Hopper", "type": "text"},
+              {"key": "assignmentId", "value": "{{assignmentId}}", "type": "text"},
+              {"key": "file", "type": "file", "src": "samples/empty.zip"}
+            ]}
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('201 with an empty red build', () => { pm.response.to.have.status(201); const result = pm.response.json(); pm.expect(result.submission.fileSizeBytes).to.eql(0); pm.expect(result.buildReport.isSuccess).to.eql(false); });"
+          ]}}]
+        }
+      ]
+    },
+    {
+      "name": "02 · Lookups and health",
+      "item": [
+        {"name": "Get submission and its report", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/submissions/{{submissionId}}"}},
+        {"name": "Download saved artifact", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/submissions/{{submissionId}}/file"}},
+        {"name": "Get build report", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/reports/{{reportId}}"}},
+        {"name": "Analytics · all attempts", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/assignments/{{assignmentId}}/reports"}},
+        {"name": "Analytics · latest attempt per student", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/assignments/{{assignmentId}}/reports?mode=latest"}},
+        {"name": "Analytics · best attempt per student", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/assignments/{{assignmentId}}/reports?mode=best"}},
+        {"name": "Build card (HTML)", "request": {"method": "GET", "url": "{{baseUrl}}/ui/reports/{{reportId}}"}},
+        {"name": "Teacher dashboard (HTML)", "request": {"method": "GET", "url": "{{baseUrl}}/ui/assignments/{{assignmentId}}"}},
+        {"name": "Gateway health", "request": {"method": "GET", "url": "{{baseUrl}}/health"}},
+        {"name": "Store health", "request": {"method": "GET", "url": "{{storeUrl}}/health"}},
+        {"name": "Analyze health", "request": {"method": "GET", "url": "{{analysisUrl}}/health"}},
+        {"name": "Analyze report by submission (direct)", "request": {"method": "GET", "url": "{{analysisUrl}}/api/v1/reports/by-submission/{{submissionId}}"}}
+      ]
+    },
+    {
+      "name": "03 · Errors and recovery",
+      "item": [
+        {
+          "name": "400 · Missing upload file",
+          "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/submissions", "body": {"mode": "formdata", "formdata": [
+            {"key": "studentName", "value": "Ada Lovelace", "type": "text"},
+            {"key": "assignmentId", "value": "{{assignmentId}}", "type": "text"}
+          ]}},
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('400 ProblemDetails', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().service).to.eql('API Gateway'); });"
+          ]}}]
+        },
+        {"name": "404 · Unknown report", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/reports/00000000-0000-0000-0000-000000000000"}},
+        {"name": "400 · Invalid analytics mode", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/assignments/{{assignmentId}}/reports?mode=wrong"}},
+        {
+          "name": "503 · Store stopped before submission",
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/api/v1/submissions",
+            "description": "Run docker compose stop storing-service. Select samples/green_csharp.zip, send, then run docker compose start storing-service.",
+            "body": {"mode": "formdata", "formdata": [
+              {"key": "studentName", "value": "Store outage demo", "type": "text"},
+              {"key": "assignmentId", "value": "{{assignmentId}}", "type": "text"},
+              {"key": "file", "type": "file", "src": "samples/green_csharp.zip"}
+            ]}
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('503 from Store stage', () => { pm.response.to.have.status(503); pm.expect(pm.response.json().title).to.eql('File Storing Service Unavailable'); });"
+          ]}}]
+        },
+        {
+          "name": "503 · Analyze stopped after saving artifact",
+          "request": {
+            "method": "POST", "url": "{{baseUrl}}/api/v1/submissions",
+            "description": "With Store healthy, run docker compose stop analysis-service. Select samples/green_csharp.zip. The saved ID is captured for recovery.",
+            "body": {"mode": "formdata", "formdata": [
+              {"key": "studentName", "value": "Analysis outage demo", "type": "text"},
+              {"key": "assignmentId", "value": "{{assignmentId}}", "type": "text"},
+              {"key": "file", "type": "file", "src": "samples/green_csharp.zip"}
+            ]}
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('503 with saved ID', () => { pm.response.to.have.status(503); const problem = pm.response.json(); pm.expect(problem.title).to.eql('File Analysis Service Unavailable'); pm.expect(problem.submissionId).to.be.a('string'); pm.collectionVariables.set('recoveryId', problem.submissionId); });"
+          ]}}]
+        },
+        {"name": "503 · Analytics during Analyze outage", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/assignments/{{assignmentId}}/reports", "description": "Run while analysis-service is still stopped."}},
+        {"name": "200 · Get saved file while Analyze is down", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/submissions/{{recoveryId}}/file"}},
+        {"name": "200 · Recover existing submission", "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/submissions/{{recoveryId}}/reanalyze", "description": "Run docker compose start analysis-service first. No file needs to be uploaded again."}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+services:
+  store-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: storedb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - store-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "storedb"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  analyze-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: analyzedb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - analyze-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "analyzedb"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  storing-service:
+    build:
+      context: .
+      dockerfile: src/VyshBuild.StoringService/Dockerfile
+    ports:
+      - "8081:8080"
+    environment:
+      ConnectionStrings__Default: Host=store-db;Database=storedb;Username=postgres;Password=postgres
+      Storage__RootPath: /var/lib/vyshbuild/artifacts
+    volumes:
+      - artifacts-data:/var/lib/vyshbuild/artifacts
+    depends_on:
+      store-db:
+        condition: service_healthy
+
+  analysis-service:
+    build:
+      context: .
+      dockerfile: src/VyshBuild.AnalysisService/Dockerfile
+    ports:
+      - "8082:8080"
+    environment:
+      ConnectionStrings__Default: Host=analyze-db;Database=analyzedb;Username=postgres;Password=postgres
+      Services__StoringServiceUrl: http://storing-service:8080
+    depends_on:
+      analyze-db:
+        condition: service_healthy
+      storing-service:
+        condition: service_started
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: src/VyshBuild.Gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      Services__StoringServiceUrl: http://storing-service:8080
+      Services__AnalysisServiceUrl: http://analysis-service:8080
+    depends_on:
+      - storing-service
+      - analysis-service
+
+volumes:
+  store-pgdata:
+  analyze-pgdata:
+  artifacts-data:
